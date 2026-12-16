@@ -59,7 +59,7 @@ class UserStore:
             id=f"usr_{uuid.uuid4().hex[:8]}",
             name=name,
             email=email,
-            role="admin",
+            role="viewer",
             org="Acme Security",
         )
         self._insert(user, hash_password(password))

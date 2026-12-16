@@ -11,7 +11,7 @@ class User(BaseModel):
     id: str
     name: str
     email: str
-    role: Literal["admin", "analyst", "viewer"] = "admin"
+    role: Literal["admin", "analyst", "viewer"] = "viewer"
     org: str = "Acme Security"
 
 
