@@ -15,6 +15,27 @@ from app.services.event_store import store
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
+# Formula triggers: ASCII =, +, -, @, tab, CR, LF and full-width equivalents.
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+
+
+def sanitize_csv_cell(value: object) -> object:
+    """Neutralize CSV formula injection by prefixing dangerous string values with `'`.
+
+    Note: Leading-apostrophe mitigation prevents formula execution on initial
+    open in spreadsheet applications, but re-saving a CSV in some tools may
+    strip the apostrophe.
+    """
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    text = "" if value is None else str(value)
+    if not text:
+        return ""
+    stripped = text.lstrip(" \t\r\n")
+    if text[0] in _CSV_FORMULA_PREFIXES or (stripped and stripped[0] in _CSV_FORMULA_PREFIXES):
+        return f"'{text}"
+    return text
+
 
 @router.get("/summary")
 async def summary(_: User = Depends(get_current_user)) -> dict[str, object]:
@@ -49,7 +70,23 @@ async def export_csv(
     )
     for e in events:
         writer.writerow(
-            [e.id, e.timestamp, e.direction, e.source, e.target, e.tool or "", e.category.value, e.verdict.value, e.severity, e.riskScore, e.latencyMs, e.explanation]
+            [
+                sanitize_csv_cell(v)
+                for v in (
+                    e.id,
+                    e.timestamp,
+                    e.direction,
+                    e.source,
+                    e.target,
+                    e.tool or "",
+                    e.category.value,
+                    e.verdict.value,
+                    e.severity,
+                    e.riskScore,
+                    e.latencyMs,
+                    e.explanation,
+                )
+            ]
         )
     buf.seek(0)
     filename = f"guardian-events-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.csv"

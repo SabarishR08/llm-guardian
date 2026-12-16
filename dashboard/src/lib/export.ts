@@ -14,6 +14,28 @@ function download(filename: string, content: string, mime: string) {
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 
+// Formula triggers: ASCII =, +, -, @, tab, CR, LF and full-width equivalents.
+const FORMULA_PREFIX_RE = /^[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/;
+
+/**
+ * Neutralize CSV formula injection and RFC 4180-quote a cell value.
+ * Note: Leading-apostrophe mitigation prevents formula execution on initial
+ * open in spreadsheet applications, but re-saving a CSV in some tools may
+ * strip the apostrophe.
+ */
+export function sanitizeCsvCell(value: string | number | null | undefined): string {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "";
+  }
+  const text = value ?? "";
+  const trimmed = text.replace(/^[ \t\r\n]+/, "");
+  const neutralized =
+    text.length > 0 && (FORMULA_PREFIX_RE.test(text) || FORMULA_PREFIX_RE.test(trimmed))
+      ? `'${text}`
+      : text;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
 export function exportEventsCSV(events: GuardianEvent[]) {
   const headers = [
     "id",
@@ -42,8 +64,10 @@ export function exportEventsCSV(events: GuardianEvent[]) {
       e.severity,
       e.riskScore,
       e.latencyMs,
-      `"${e.explanation.replace(/"/g, '""')}"`,
-    ].join(","),
+      e.explanation,
+    ]
+      .map(sanitizeCsvCell)
+      .join(","),
   );
   download(
     `guardian-events-${stamp()}.csv`,
